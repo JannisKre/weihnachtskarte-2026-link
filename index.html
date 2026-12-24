@@ -30,13 +30,23 @@
     const retry = document.querySelector('#retry');
     let attempts = 0;
 
+    async function request(url, options = {}) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 6500);
+      try {
+        return await fetch(url, { ...options, cache: 'no-store', signal: controller.signal });
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+
     async function openCard() {
       retry.hidden = true;
       attempts += 1;
       try {
-        const path = `https://raw.githubusercontent.com/${repository}/${branch}/ziel.json`;
-        const response = await fetch(`${path}?t=${Date.now()}`, {
-          cache: 'no-store', signal: AbortSignal.timeout(6000),
+        const path = `https://api.github.com/repos/${repository}/contents/ziel.json`;
+        const response = await request(`${path}?ref=${branch}&t=${Date.now()}`, {
+          headers: { Accept: 'application/vnd.github.raw+json' },
         });
         if (!response.ok) throw new Error('Ziel noch nicht erreichbar');
         const { url, expires } = await response.json();
@@ -48,13 +58,11 @@
         if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/$/.test(target.href)) {
           throw new Error('Ungültiges Ziel');
         }
-        const health = await fetch(new URL('/status', target), {
-          cache: 'no-store', signal: AbortSignal.timeout(5000),
-        });
+        const health = await request(new URL('/status', target));
         if (health.status !== 204) throw new Error('Verbindung wird neu aufgebaut');
         window.location.replace(target.href);
       } catch {
-        if (attempts < 9) {
+        if (attempts < 12) {
           status.textContent = 'Die Verbindung wird aufgebaut. Einen Moment bitte …';
           window.setTimeout(openCard, 6500);
         } else {
